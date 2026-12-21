@@ -154,6 +154,13 @@ export const similarityApi = {
     return result;
   },
 
+  translate: async (similarityId, targetLanguage) => {
+    return await fetchJson(`/similarity/${similarityId}/translate/`, {
+      method: 'POST',
+      body: JSON.stringify({ target_language: targetLanguage }),
+    });
+  },
+
   verifyPdfAgainstCode: async (fileOrData) => {
     let res;
     if (fileOrData instanceof File) {

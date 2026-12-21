@@ -15,6 +15,9 @@ export default function SimilarityDetail() {
   const [requestNotes, setRequestNotes] = useState('');
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
   const [expandedCodeIdx, setExpandedCodeIdx] = useState(0);
+  const [targetLanguage, setTargetLanguage] = useState('python');
+  const [translationResult, setTranslationResult] = useState(null);
+  const [isTranslating, setIsTranslating] = useState(false);
 
   const loadData = async () => {
     try {
@@ -53,6 +56,45 @@ export default function SimilarityDetail() {
   useEffect(() => {
     loadData();
   }, [id]);
+
+  const handleTranslation = async () => {
+    try {
+      setIsTranslating(true);
+      setTranslationResult(null);
+      const response = await similarityApi.translate(result.id, targetLanguage);
+      if (response) {
+        setTranslationResult(response);
+        if (response.allowed) {
+          toast.success('Translation Ready', `Reusable code translated for ${targetLanguage}.`);
+        } else {
+          toast.warning('Translation Not Recommended', response.reason);
+        }
+      } else {
+        toast.error('Translation Failed', 'The translation service could not process this request.');
+      }
+    } catch (err) {
+      toast.error('Translation Failed', err.message || 'Unable to analyze or translate the code.');
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
+  const handleDownloadTranslation = () => {
+    if (!translationResult?.allowed) return;
+
+    const files = translationResult.files || [];
+    for (const file of files) {
+      const blob = new Blob([file.translated_code], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.translated_file_name || `translated-${file.name}.${targetLanguage === 'python' ? 'py' : targetLanguage === 'java' ? 'java' : 'js'}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+  };
 
   const handleRequestReuse = async () => {
     try {
@@ -359,6 +401,107 @@ export default function SimilarityDetail() {
           </button>
         </div>
       )}
+
+      {/* Cross-Language Translation */}
+      <div className="glass-card" style={{
+        padding: '1.75rem',
+        marginBottom: '1.5rem',
+        border: '1px solid rgba(56, 189, 248, 0.35)',
+        background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.08) 0%, rgba(15, 23, 42, 0.72) 100%)',
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1.25rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
+          <div>
+            <h3 style={{ margin: '0 0 0.35rem', fontSize: '1.12rem', color: '#f8fafc', fontWeight: 800 }}>
+              Cross-Language Code Translation & Reuse
+            </h3>
+            <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.84rem', maxWidth: '720px', lineHeight: 1.55 }}>
+              Analyze functional and logical reuse with the existing project before translating approved reusable code.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <select
+              className="form-input"
+              value={targetLanguage}
+              onChange={(e) => {
+                setTargetLanguage(e.target.value);
+                setTranslationResult(null);
+              }}
+              aria-label="Target programming language"
+              style={{ minWidth: '150px', height: '42px' }}
+            >
+              <option value="python">Python</option>
+              <option value="java">Java</option>
+              <option value="javascript">JavaScript</option>
+            </select>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!isApproved || isTranslating}
+              onClick={handleTranslation}
+              style={{ height: '42px', fontWeight: 800 }}
+            >
+              {isTranslating ? 'Analyzing...' : 'Analyze & Translate'}
+            </button>
+          </div>
+        </div>
+
+        {!isApproved && (
+          <div style={{ padding: '0.85rem 1rem', borderRadius: '8px', border: '1px solid rgba(245, 158, 11, 0.35)', background: 'rgba(245, 158, 11, 0.08)', color: '#fcd34d', fontSize: '0.82rem' }}>
+            Translation is locked until the Engineering Manager approves reuse.
+          </div>
+        )}
+
+        {translationResult && (
+          <div style={{ marginTop: '1rem' }}>
+            {translationResult.allowed ? (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.75rem', marginBottom: '1rem' }}>
+                  <div style={{ padding: '0.85rem', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', borderRadius: '8px' }}>
+                    <div style={{ color: '#94a3b8', fontSize: '0.72rem', marginBottom: '0.25rem' }}>Relationship</div>
+                    <strong style={{ color: '#6ee7b7' }}>{translationResult.relationship?.score}% similarity</strong>
+                  </div>
+                  <div style={{ padding: '0.85rem', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '8px' }}>
+                    <div style={{ color: '#94a3b8', fontSize: '0.72rem', marginBottom: '0.25rem' }}>Conversion</div>
+                    <strong style={{ color: '#7dd3fc', textTransform: 'capitalize' }}>{translationResult.source_language} → {translationResult.target_language}</strong>
+                  </div>
+                  <div style={{ padding: '0.85rem', background: 'rgba(139, 92, 246, 0.08)', border: '1px solid rgba(139, 92, 246, 0.25)', borderRadius: '8px' }}>
+                    <div style={{ color: '#94a3b8', fontSize: '0.72rem', marginBottom: '0.25rem' }}>Reusable Units</div>
+                    <strong style={{ color: '#c4b5fd' }}>{translationResult.files?.length || 0} code units</strong>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+                  <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.82rem' }}>{translationResult.message}</p>
+                  <button type="button" className="btn btn-secondary" onClick={handleDownloadTranslation}>
+                    Download Translated Code
+                  </button>
+                </div>
+
+                {(translationResult.files || []).slice(0, 4).map((file) => (
+                  <div key={file.id} style={{ marginTop: '0.75rem', background: '#090d18', border: '1px solid rgba(255,255,255,0.09)', borderRadius: '8px', overflow: 'hidden' }}>
+                    <div style={{ padding: '0.6rem 0.85rem', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', gap: '0.5rem', color: '#38bdf8', fontFamily: 'var(--font-mono)', fontSize: '0.76rem' }}>
+                      <span>{file.translated_file_name}</span>
+                      <span style={{ color: '#94a3b8' }}>{file.segment_type}</span>
+                    </div>
+                    <pre style={{ margin: 0, maxHeight: '300px', overflow: 'auto', padding: '0.9rem', color: '#e2e8f0', fontFamily: 'var(--font-mono)', fontSize: '0.78rem', lineHeight: 1.55 }}>
+                      <code>{file.translated_code}</code>
+                    </pre>
+                  </div>
+                ))}
+              </>
+            ) : (
+              <div style={{ padding: '1rem', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.35)', background: 'rgba(239, 68, 68, 0.08)', color: '#fecaca', fontSize: '0.84rem', lineHeight: 1.55 }}>
+                <strong>Translation not recommended.</strong> {translationResult.reason}
+                {translationResult.relationship && (
+                  <div style={{ marginTop: '0.5rem', color: '#fca5a5' }}>
+                    Detected relationship: {translationResult.relationship.score}%; existing project "{translationResult.relationship.existing_project}" vs target "{translationResult.relationship.target_project}".
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Grid Features */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
